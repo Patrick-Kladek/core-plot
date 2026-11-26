@@ -42,6 +42,7 @@
 @property (nonatomic, readonly) CGFloat tickOffset;
 @property (nonatomic, readwrite, assign) BOOL inTitleUpdate;
 @property (nonatomic, readwrite, assign) BOOL labelsUpdated;
+@property (nonatomic, readwrite, assign) CGFloat lastSpacedLength;
 
 -(void)generateFixedIntervalMajorTickLocations:(CPTNumberSet *__nonnull __autoreleasing *)newMajorLocations minorTickLocations:(CPTNumberSet *__nonnull __autoreleasing *)newMinorLocations;
 -(void)autoGenerateMajorTickLocations:(CPTNumberSet *__nonnull __autoreleasing *)newMajorLocations minorTickLocations:(CPTNumberSet *__nonnull __autoreleasing *)newMinorLocations;
@@ -49,11 +50,18 @@
 -(nullable CPTNumberSet *)filteredTickLocations:(nullable CPTNumberSet *)allLocations;
 -(void)updateAxisLabelsAtLocations:(nullable CPTNumberSet *)locations inRange:(nullable CPTPlotRange *)labeledRange useMajorAxisLabels:(BOOL)useMajorAxisLabels;
 -(void)updateCustomTickLabels;
+-(void)spaceOutMajorLabels;
+-(nullable CPTPlotRange *)labeledRange;
+-(CGFloat)viewLengthOfRange:(nullable CPTPlotRange *)range;
+-(nonnull CPTNumberSet *)locations:(nullable CPTNumberSet *)locations spacedApartBy:(CGFloat)spacing inRange:(nullable CPTPlotRange *)range;
+-(void)addSpacedMajorTickLocations:(nonnull CPTMutableNumberSet *)majorLocations minorTickLocations:(nonnull CPTMutableNumberSet *)minorLocations inRange:(nonnull CPTPlotRange *)range;
 -(void)updateMajorTickLabelOffsets;
 -(void)updateMinorTickLabelOffsets;
 
 NSDecimal CPTNiceNum(NSDecimal x);
 NSDecimal CPTNiceLength(NSDecimal length);
+NSDecimal CPTDecimalRoundedToWhole(NSDecimal value, NSRoundingMode mode);
+NSDecimal CPTDecimalPowerOfTen(NSInteger exponent);
 
 @end
 
@@ -354,6 +362,12 @@ NSDecimal CPTNiceLength(NSDecimal length);
  **/
 @synthesize preferredNumberOfMajorTicks;
 
+/** @property CGFloat minimumMajorLabelSpacing
+ *  @brief The least distance, in points, between two major labels along the axis.
+ *  If zero (@num{0}) (the default), labels are not spaced by length.
+ **/
+@synthesize minimumMajorLabelSpacing;
+
 // Minor ticks
 
 /** @property NSUInteger minorTicksPerInterval
@@ -376,6 +390,17 @@ NSDecimal CPTNiceLength(NSDecimal length);
  *  @brief A set of axis coordinates for all minor tick marks.
  **/
 @synthesize minorTickLocations;
+
+/** @property CGFloat minimumMinorTickSpacing
+ *  @brief The least distance, in points, between two drawn minor ticks and grid lines.
+ *  If zero (@num{0}) (the default), every minor tick location is drawn.
+ **/
+@synthesize minimumMinorTickSpacing;
+
+/** @property nullable CPTNumberSet *displayedMinorTickLocations
+ *  @brief The minor tick locations that are drawn, thinned to keep @ref minimumMinorTickSpacing.
+ **/
+@dynamic displayedMinorTickLocations;
 
 // Grid Lines
 
@@ -472,6 +497,7 @@ NSDecimal CPTNiceLength(NSDecimal length);
 
 @synthesize inTitleUpdate;
 @synthesize labelsUpdated;
+@synthesize lastSpacedLength;
 
 #pragma mark -
 #pragma mark Init/Dealloc
@@ -545,6 +571,8 @@ NSDecimal CPTNiceLength(NSDecimal length);
         majorTickLocations          = [NSSet set];
         minorTickLocations          = [NSSet set];
         preferredNumberOfMajorTicks = 0;
+        minimumMajorLabelSpacing    = CPTFloat(0.0);
+        minimumMinorTickSpacing     = CPTFloat(0.0);
         minorTickLength             = CPTFloat(3.0);
         majorTickLength             = CPTFloat(5.0);
         labelOffset                 = CPTFloat(2.0);
@@ -626,6 +654,8 @@ NSDecimal CPTNiceLength(NSDecimal length);
         majorTickLocations          = theLayer->majorTickLocations;
         minorTickLocations          = theLayer->minorTickLocations;
         preferredNumberOfMajorTicks = theLayer->preferredNumberOfMajorTicks;
+        minimumMajorLabelSpacing    = theLayer->minimumMajorLabelSpacing;
+        minimumMinorTickSpacing     = theLayer->minimumMinorTickSpacing;
         minorTickLength             = theLayer->minorTickLength;
         majorTickLength             = theLayer->majorTickLength;
         labelOffset                 = theLayer->labelOffset;
@@ -732,6 +762,8 @@ NSDecimal CPTNiceLength(NSDecimal length);
     [coder encodeObject:self.majorIntervalLength forKey:@"CPTAxis.majorIntervalLength"];
     [coder encodeInteger:(NSInteger)self.minorTicksPerInterval forKey:@"CPTAxis.minorTicksPerInterval"];
     [coder encodeInteger:(NSInteger)self.preferredNumberOfMajorTicks forKey:@"CPTAxis.preferredNumberOfMajorTicks"];
+    [coder encodeCGFloat:self.minimumMajorLabelSpacing forKey:@"CPTAxis.minimumMajorLabelSpacing"];
+    [coder encodeCGFloat:self.minimumMinorTickSpacing forKey:@"CPTAxis.minimumMinorTickSpacing"];
     [coder encodeInteger:self.labelingPolicy forKey:@"CPTAxis.labelingPolicy"];
     [coder encodeObject:self.labelTextStyle forKey:@"CPTAxis.labelTextStyle"];
     [coder encodeObject:self.minorTickLabelTextStyle forKey:@"CPTAxis.minorTickLabelTextStyle"];
@@ -813,6 +845,8 @@ NSDecimal CPTNiceLength(NSDecimal length);
                                                   forKey:@"CPTAxis.majorIntervalLength"];
         minorTicksPerInterval       = (NSUInteger)[coder decodeIntegerForKey:@"CPTAxis.minorTicksPerInterval"];
         preferredNumberOfMajorTicks = (NSUInteger)[coder decodeIntegerForKey:@"CPTAxis.preferredNumberOfMajorTicks"];
+        minimumMajorLabelSpacing    = [coder decodeCGFloatForKey:@"CPTAxis.minimumMajorLabelSpacing"];
+        minimumMinorTickSpacing     = [coder decodeCGFloatForKey:@"CPTAxis.minimumMinorTickSpacing"];
         labelingPolicy              = (CPTAxisLabelingPolicy)[coder decodeIntegerForKey:@"CPTAxis.labelingPolicy"];
         labelTextStyle              = [[coder decodeObjectOfClass:[CPTTextStyle class]
                                                            forKey:@"CPTAxis.labelTextStyle"] copy];
@@ -1053,6 +1087,13 @@ NSDecimal CPTNiceLength(NSDecimal length);
     }
 
     if ( !valid ) {
+        *newMajorLocations = majorLocations;
+        *newMinorLocations = minorLocations;
+        return;
+    }
+
+    if ((self.minimumMajorLabelSpacing > CPTFloat(0.0)) && (scaleType == CPTScaleTypeLinear) && range ) {
+        [self addSpacedMajorTickLocations:majorLocations minorTickLocations:minorLocations inRange:range];
         *newMajorLocations = majorLocations;
         *newMinorLocations = minorLocations;
         return;
@@ -1327,6 +1368,12 @@ NSDecimal CPTNiceLength(NSDecimal length);
 
             NSUInteger majorTickCount = self.preferredNumberOfMajorTicks;
 
+            CGFloat spacing = self.minimumMajorLabelSpacing;
+            if ( spacing > CPTFloat(0.0)) {
+                double gaps = floor((double)([self viewLengthOfRange:range] / spacing));
+                majorTickCount = (NSUInteger)MAX(gaps, 1.0) + 1;
+            }
+
             if ( majorTickCount < 2 ) {
                 majorTickCount = 2;
             }
@@ -1431,6 +1478,23 @@ NSDecimal CPTNiceNum(NSDecimal x)
  *  @brief Determines a @quote{nice} range length (a multiple of @num{2}, @num{5}, or @num{10}) less than or equal to the given length.
  *  @param length The length to round.
  */
+NSDecimal CPTDecimalRoundedToWhole(NSDecimal value, NSRoundingMode mode)
+{
+    NSDecimal result;
+
+    NSDecimalRound(&result, &value, 0, mode);
+    return result;
+}
+
+NSDecimal CPTDecimalPowerOfTen(NSInteger exponent)
+{
+    NSDecimal one = CPTDecimalFromInteger(1);
+    NSDecimal result;
+
+    NSDecimalMultiplyByPowerOf10(&result, &one, (short)exponent, NSRoundPlain);
+    return result;
+}
+
 NSDecimal CPTNiceLength(NSDecimal length)
 {
     NSDecimal zero = CPTDecimalFromInteger(0);
@@ -1930,6 +1994,7 @@ NSDecimal CPTNiceLength(NSDecimal length)
         CGPoint tickBasePoint = [self viewPointForCoordinateValue:label.tickLocation];
         [label positionRelativeToViewPoint:tickBasePoint forCoordinate:orthogonalCoordinate inDirection:direction];
     }
+    [self spaceOutMajorLabels];
 }
 
 /**
@@ -1950,6 +2015,163 @@ NSDecimal CPTNiceLength(NSDecimal length)
         [label positionRelativeToViewPoint:tickBasePoint forCoordinate:orthogonalCoordinate inDirection:direction];
     }
 }
+
+/// @cond
+
+/// The plot range, cut to the visible range, that ticks and labels are made for.
+-(nullable CPTPlotRange *)labeledRange
+{
+    CPTMutablePlotRange *range    = [[self.plotSpace plotRangeForCoordinate:self.coordinate] mutableCopy];
+    CPTPlotRange *theVisibleRange = self.visibleRange;
+
+    if ( range && theVisibleRange ) {
+        [range intersectionPlotRange:theVisibleRange];
+    }
+    return range;
+}
+
+-(CGFloat)viewPositionForValue:(nullable NSNumber *)value
+{
+    CGPoint point = [self viewPointForCoordinateValue:value];
+
+    return self.coordinate == CPTCoordinateX ? point.x : point.y;
+}
+
+/// How long a range is on screen along the axis, in points.
+-(CGFloat)viewLengthOfRange:(nullable CPTPlotRange *)range
+{
+    if ( !range ) {
+        return CPTFloat(0.0);
+    }
+    CGFloat length = [self viewPositionForValue:range.end] - [self viewPositionForValue:range.location];
+
+    length = length < CPTFloat(0.0) ? -length : length;
+    return isfinite(length) ? length : CPTFloat(0.0);
+}
+
+/// The locations within @p range that keep @p spacing: every other one, from the lowest, until they fit; then the middle one.
+-(nonnull CPTNumberSet *)locations:(nullable CPTNumberSet *)locations spacedApartBy:(CGFloat)spacing inRange:(nullable CPTPlotRange *)range
+{
+    NSMutableArray<NSNumber *> *inRange = [NSMutableArray array];
+    NSMutableDictionary<NSNumber *, NSNumber *> *positions = [NSMutableDictionary dictionary];
+
+    for ( NSNumber *location in locations ) {
+        if ( !range || [range containsNumber:location] ) {
+            [inRange addObject:location];
+            positions[location] = @([self viewPositionForValue:location]);
+        }
+    }
+    [inRange sortUsingComparator:^NSComparisonResult (NSNumber *first, NSNumber *second) {
+        return [(positions[first] ?: @0) compare:(positions[second] ?: @0)];
+    }];
+
+    CPTNumberArray *kept = inRange;
+    BOOL crowded         = YES;
+
+    while ( crowded && (kept.count > 1)) {
+        crowded = NO;
+        for ( NSUInteger i = 1; i < kept.count; i++ ) {
+            if ( positions[kept[i]].doubleValue - positions[kept[i - 1]].doubleValue < (double)spacing ) {
+                crowded = YES;
+                break;
+            }
+        }
+        if ( crowded ) {
+            if ( kept.count > 2 ) {
+                NSMutableArray<NSNumber *> *everyOther = [NSMutableArray array];
+                for ( NSUInteger i = 0; i < kept.count; i += 2 ) {
+                    [everyOther addObject:kept[i]];
+                }
+                kept = everyOther;
+            }
+            else {
+                kept = @[inRange[(inRange.count - 1) / 2]];
+            }
+        }
+    }
+    return [NSSet setWithArray:kept];
+}
+
+/// Hides the major labels that would sit closer than @ref minimumMajorLabelSpacing, and those outside the labeled range.
+-(void)spaceOutMajorLabels
+{
+    CGFloat spacing = self.minimumMajorLabelSpacing;
+
+    if ( spacing <= CPTFloat(0.0)) {
+        return;
+    }
+
+    CPTPlotRange *range               = [self labeledRange];
+    CPTMutableNumberSet *labelled     = [NSMutableSet set];
+    CPTAxisLabelSet *labels           = self.axisLabels;
+
+    for ( CPTAxisLabel *label in labels ) {
+        NSNumber *location = label.tickLocation;
+        if ( location ) {
+            [labelled addObject:location];
+        }
+    }
+    CPTNumberSet *kept = [self locations:labelled spacedApartBy:spacing inRange:range];
+
+    for ( CPTAxisLabel *label in labels ) {
+        NSNumber *location = label.tickLocation;
+        label.contentLayer.hidden = !(location && [kept containsObject:location]);
+    }
+}
+
+/// Major ticks on multiples of the smallest step of 1, 2 or 5 times a power of ten that keeps @ref minimumMajorLabelSpacing;
+/// without room for two such gaps, the two ends, or the upper end alone.
+-(void)addSpacedMajorTickLocations:(nonnull CPTMutableNumberSet *)majorLocations minorTickLocations:(nonnull CPTMutableNumberSet *)minorLocations inRange:(nonnull CPTPlotRange *)range
+{
+    double extent = fabs(range.lengthDouble);
+
+    if ((extent == 0.0) || !isfinite(extent)) {
+        return;
+    }
+
+    CGFloat spacing = self.minimumMajorLabelSpacing;
+    CGFloat length  = [self viewLengthOfRange:range];
+    NSDecimal low   = range.minLimitDecimal;
+    NSDecimal high  = range.maxLimitDecimal;
+
+    if ( length < CPTFloat(2.0) * spacing ) {
+        if ( length >= spacing ) {
+            [majorLocations addObject:[NSDecimalNumber decimalNumberWithDecimal:low]];
+        }
+        [majorLocations addObject:[NSDecimalNumber decimalNumberWithDecimal:high]];
+        return;
+    }
+
+    double smallest     = (double)spacing * extent / (double)length;
+    double exponent     = floor(log10(smallest));
+    NSInteger magnitude = (NSInteger)exponent;
+    NSDecimal step      = CPTDecimalPowerOfTen(magnitude + 1);
+
+    for ( NSNumber *significand in @[@1, @2, @5] ) {
+        double candidate = significand.doubleValue * pow(10.0, (double)magnitude);
+        if ( candidate >= smallest * (1.0 - 1.0e-9)) {
+            step = CPTDecimalMultiply(CPTDecimalFromInteger(significand.integerValue), CPTDecimalPowerOfTen(magnitude));
+            break;
+        }
+    }
+
+    NSDecimal location   = CPTDecimalMultiply(CPTDecimalRoundedToWhole(CPTDecimalDivide(low, step), NSRoundUp), step);
+    NSUInteger minorTicks = self.minorTicksPerInterval;
+    NSDecimal minorStep  = CPTDecimalDivide(step, CPTDecimalFromUnsignedInteger(minorTicks + 1));
+
+    while ( CPTDecimalLessThanOrEqualTo(location, high)) {
+        [majorLocations addObject:[NSDecimalNumber decimalNumberWithDecimal:location]];
+        for ( NSUInteger i = 1; i <= minorTicks; i++ ) {
+            NSDecimal minor = CPTDecimalAdd(location, CPTDecimalMultiply(minorStep, CPTDecimalFromUnsignedInteger(i)));
+            if ( CPTDecimalLessThan(minor, high)) {
+                [minorLocations addObject:[NSDecimalNumber decimalNumberWithDecimal:minor]];
+            }
+        }
+        location = CPTDecimalAdd(location, step);
+    }
+}
+
+/// @endcond
 
 #pragma mark -
 #pragma mark Titles
@@ -1989,6 +2211,16 @@ NSDecimal CPTNiceLength(NSDecimal length)
  **/
 -(void)layoutSublayers
 {
+    CPTAxisLabelingPolicy policy = self.labelingPolicy;
+
+    if ((self.minimumMajorLabelSpacing > CPTFloat(0.0)) && ((policy == CPTAxisLabelingPolicyAutomatic) || (policy == CPTAxisLabelingPolicyEqualDivisions))) {
+        CGFloat length = [self viewLengthOfRange:[self labeledRange]];
+        if ( length != self.lastSpacedLength ) {
+            self.lastSpacedLength = length;
+            self.needsRelabel     = YES;
+        }
+    }
+
     if ( self.needsRelabel ) {
         [self relabel];
     }
@@ -2914,6 +3146,84 @@ NSDecimal CPTNiceLength(NSDecimal length)
     if ( newPolicy != labelingPolicy ) {
         labelingPolicy    = newPolicy;
         self.needsRelabel = YES;
+    }
+}
+
+-(nullable CPTNumberSet *)displayedMinorTickLocations
+{
+    CPTNumberSet *locations = self.minorTickLocations;
+    CGFloat spacing         = self.minimumMinorTickSpacing;
+
+    if ( spacing <= CPTFloat(0.0)) {
+        return locations;
+    }
+    return [self locations:locations spacedApartBy:spacing inRange:[self labeledRange]];
+}
+
+/**
+ *  @brief Widens a range outward to round values that suit the axis' current length.
+ *
+ *  Where two or more gaps of @ref minimumMajorLabelSpacing fit, the ends land on the smallest step of 1, 2 or 5 times a power of ten
+ *  that keeps every step at least that far apart; with the #CPTAxisLabelingPolicyAutomatic policy the major ticks then fall on both ends.
+ *  Otherwise both ends are rounded outward to two significant digits of the larger one. An empty range widens by one on either side.
+ *  @param range The range to widen, usually the extremes of the data.
+ *  @return The widened range.
+ **/
+-(nonnull CPTPlotRange *)rangeRoundedToMajorTicksContainingRange:(nonnull CPTPlotRange *)range
+{
+    NSDecimal low   = range.minLimitDecimal;
+    NSDecimal high  = range.maxLimitDecimal;
+    double extent   = MAX(fabs(range.minLimitDouble), fabs(range.maxLimitDouble));
+    NSDecimal one   = CPTDecimalFromInteger(1);
+    NSDecimal two   = CPTDecimalFromInteger(2);
+
+    if ((extent == 0.0) || !isfinite(extent)) {
+        return [CPTPlotRange plotRangeWithLocationDecimal:CPTDecimalSubtract(low, one)
+                                            lengthDecimal:CPTDecimalAdd(CPTDecimalSubtract(high, low), two)];
+    }
+
+    double order        = floor(log10(extent));
+    NSInteger magnitude = (NSInteger)order;
+    CGFloat spacing     = self.minimumMajorLabelSpacing;
+    CGFloat length      = [self viewLengthOfRange:[self.plotSpace plotRangeForCoordinate:self.coordinate]];
+
+    if ((spacing > CPTFloat(0.0)) && (length >= CPTFloat(2.0) * spacing)) {
+        for ( NSInteger exponent = magnitude - 3; exponent < magnitude + 5; exponent++ ) {
+            for ( NSNumber *significand in @[@1, @2, @5] ) {
+                NSDecimal step  = CPTDecimalMultiply(CPTDecimalFromInteger(significand.integerValue), CPTDecimalPowerOfTen(exponent));
+                NSDecimal lower = CPTDecimalMultiply(CPTDecimalRoundedToWhole(CPTDecimalDivide(low, step), NSRoundDown), step);
+                NSDecimal upper = CPTDecimalMultiply(CPTDecimalRoundedToWhole(CPTDecimalDivide(high, step), NSRoundUp), step);
+                double steps    = CPTDecimalDoubleValue(CPTDecimalDivide(CPTDecimalSubtract(upper, lower), step));
+
+                if ((steps >= 2.0) && ((double)length / steps >= (double)spacing)) {
+                    return [CPTPlotRange plotRangeWithLocationDecimal:lower lengthDecimal:CPTDecimalSubtract(upper, lower)];
+                }
+            }
+        }
+    }
+
+    NSDecimal unit  = CPTDecimalPowerOfTen(magnitude - 1);
+    NSDecimal lower = CPTDecimalMultiply(CPTDecimalRoundedToWhole(CPTDecimalDivide(low, unit), NSRoundDown), unit);
+    NSDecimal upper = CPTDecimalMultiply(CPTDecimalRoundedToWhole(CPTDecimalDivide(high, unit), NSRoundUp), unit);
+
+    return [CPTPlotRange plotRangeWithLocationDecimal:lower lengthDecimal:CPTDecimalSubtract(upper, lower)];
+}
+
+-(void)setMinimumMajorLabelSpacing:(CGFloat)newSpacing
+{
+    if ( newSpacing != minimumMajorLabelSpacing ) {
+        minimumMajorLabelSpacing = newSpacing;
+        self.needsRelabel        = YES;
+        [self setNeedsLayout];
+    }
+}
+
+-(void)setMinimumMinorTickSpacing:(CGFloat)newSpacing
+{
+    if ( newSpacing != minimumMinorTickSpacing ) {
+        minimumMinorTickSpacing = newSpacing;
+        [self setNeedsDisplay];
+        [self.minorGridLines setNeedsDisplay];
     }
 }
 

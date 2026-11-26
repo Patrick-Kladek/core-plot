@@ -54,6 +54,7 @@
 /* End PBXAggregateTarget section */
 
 /* Begin PBXBuildFile section */
+		527D71A702E01FBDEAC30143 /* CPTAxisSpacingTests.m in Sources */ = {isa = PBXBuildFile; fileRef = C5BAFF67D684404DA1E7A1AF /* CPTAxisSpacingTests.m */; };
 		070064E9111F2BAA003DE087 /* CPTConstraints.h in Headers */ = {isa = PBXBuildFile; fileRef = 070064E7111F2BAA003DE087 /* CPTConstraints.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		070064EA111F2BAA003DE087 /* CPTConstraints.m in Sources */ = {isa = PBXBuildFile; fileRef = 070064E8111F2BAA003DE087 /* CPTConstraints.m */; };
 		070622320FDF1B250066A6C4 /* CPTPathExtensions.h in Headers */ = {isa = PBXBuildFile; fileRef = 070622300FDF1B250066A6C4 /* CPTPathExtensions.h */; settings = {ATTRIBUTES = (Public, ); }; };
@@ -968,6 +969,8 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		E06DA26872516F013D6AF3A1 /* CPTAxisSpacingTests.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = CPTAxisSpacingTests.h; sourceTree = "<group>"; };
+		C5BAFF67D684404DA1E7A1AF /* CPTAxisSpacingTests.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = CPTAxisSpacingTests.m; sourceTree = "<group>"; };
 		070064E7111F2BAA003DE087 /* CPTConstraints.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; lineEnding = 0; path = CPTConstraints.h; sourceTree = "<group>"; };
 		070064E8111F2BAA003DE087 /* CPTConstraints.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; lineEnding = 0; path = CPTConstraints.m; sourceTree = "<group>"; };
 		070622300FDF1B250066A6C4 /* CPTPathExtensions.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = CPTPathExtensions.h; sourceTree = "<group>"; };
@@ -1701,6 +1704,8 @@
 			children = (
 				4CD23FFA0FFBE78400ADD2E2 /* CPTAxisLabelTests.h */,
 				4CD23FFB0FFBE78400ADD2E2 /* CPTAxisLabelTests.m */,
+				E06DA26872516F013D6AF3A1 /* CPTAxisSpacingTests.h */,
+				C5BAFF67D684404DA1E7A1AF /* CPTAxisSpacingTests.m */,
 			);
 			name = Tests;
 			sourceTree = "<group>";
@@ -2803,6 +2808,7 @@
 				C3D68A5E1220B2AC00EB4863 /* CPTXYPlotSpaceTests.m in Sources */,
 				C3D68A5F1220B2B400EB4863 /* CPTScatterPlotTests.m in Sources */,
 				C3D68A601220B2BE00EB4863 /* CPTAxisLabelTests.m in Sources */,
+				527D71A702E01FBDEAC30143 /* CPTAxisSpacingTests.m in Sources */,
 				C3D68A611220B2C800EB4863 /* CPTDarkGradientThemeTests.m in Sources */,
 				C3D68A621220B2C900EB4863 /* CPTXYGraphTestCase.m in Sources */,
 				C3D68A631220B2CC00EB4863 /* CPTThemeTests.m in Sources */,

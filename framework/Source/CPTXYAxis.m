@@ -332,7 +332,7 @@
     }
 
     // Ticks
-    [self drawTicksInContext:context atLocations:self.minorTickLocations withLength:self.minorTickLength inRange:labeledRange isMajor:NO];
+    [self drawTicksInContext:context atLocations:self.displayedMinorTickLocations withLength:self.minorTickLength inRange:labeledRange isMajor:NO];
     [self drawTicksInContext:context atLocations:self.majorTickLocations withLength:self.majorTickLength inRange:labeledRange isMajor:YES];
 
     // Axis Line
@@ -408,7 +408,7 @@
         [self relabel];
 
         CPTPlotSpace *thePlotSpace           = self.plotSpace;
-        CPTNumberSet *locations              = (major ? self.majorTickLocations : self.minorTickLocations);
+        CPTNumberSet *locations              = (major ? self.majorTickLocations : self.displayedMinorTickLocations);
         CPTCoordinate selfCoordinate         = self.coordinate;
         CPTCoordinate orthogonalCoordinate   = CPTOrthogonalCoordinate(selfCoordinate);
         CPTMutablePlotRange *orthogonalRange = [[thePlotSpace plotRangeForCoordinate:orthogonalCoordinate] mutableCopy];

@@ -261,6 +261,7 @@ typedef NSMutableArray<__kindof CPTAxis *> CPTMutableAxisArray;
 @property (nonatomic, readwrite, copy, nullable) CPTLineStyle *majorTickLineStyle;
 @property (nonatomic, readwrite, strong, nullable) CPTNumberSet *majorTickLocations;
 @property (nonatomic, readwrite, assign) NSUInteger preferredNumberOfMajorTicks;
+@property (nonatomic, readwrite, assign) CGFloat minimumMajorLabelSpacing;
 /// @}
 
 /// @name Minor Ticks
@@ -268,6 +269,8 @@ typedef NSMutableArray<__kindof CPTAxis *> CPTMutableAxisArray;
 @property (nonatomic, readwrite, assign) NSUInteger minorTicksPerInterval;
 @property (nonatomic, readwrite, assign) CGFloat minorTickLength;
 @property (nonatomic, readwrite, copy, nullable) CPTLineStyle *minorTickLineStyle;
+@property (nonatomic, readwrite, assign) CGFloat minimumMinorTickSpacing;
+@property (nonatomic, readonly, nullable) CPTNumberSet *displayedMinorTickLocations;
 @property (nonatomic, readwrite, strong, nullable) CPTNumberSet *minorTickLocations;
 /// @}
 
@@ -308,6 +311,7 @@ typedef NSMutableArray<__kindof CPTAxis *> CPTMutableAxisArray;
 /// @{
 -(void)relabel;
 -(void)setNeedsRelabel;
+-(nonnull CPTPlotRange *)rangeRoundedToMajorTicksContainingRange:(nonnull CPTPlotRange *)range;
 -(void)updateMajorTickLabels;
 -(void)updateMinorTickLabels;
 /// @}
