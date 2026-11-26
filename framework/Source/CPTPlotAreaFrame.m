@@ -3,6 +3,8 @@
 #import "_CPTPlotGroup.h"
 #import "CPTAxisSet.h"
 #import "CPTPlotArea.h"
+#import "CPTGraph.h"
+#import "CPTLegend.h"
 
 /// @cond
 @interface CPTPlotAreaFrame()
@@ -251,6 +253,25 @@
         super.graph = newGraph;
 
         self.plotArea.graph = newGraph;
+    }
+}
+
+/// @endcond
+
+#pragma mark -
+#pragma mark Layout
+
+/// @cond
+
+/// A legend masked to the plot area follows the plot as it moves or resizes.
+-(void)layoutSublayers
+{
+    [super layoutSublayers];
+
+    CPTLegend *theLegend = self.graph.legend;
+
+    if ( theLegend.masksToPlotArea ) {
+        [theLegend setNeedsLayout];
     }
 }
 

@@ -220,6 +220,7 @@ typedef NS_ENUM (NSInteger, CPTLegendSwatchLayout) {
 @property (nonatomic, readwrite, assign) CGFloat rowMargin;
 @property (nonatomic, readwrite, assign) CGFloat titleOffset;
 @property (nonatomic, readwrite, assign) CPTLegendSwatchLayout swatchLayout;
+@property (nonatomic, readwrite, assign) BOOL masksToPlotArea;
 /// @}
 
 /// @name Factory Methods

@@ -8,6 +8,8 @@
 #import "CPTLegendEntry.h"
 #import "CPTLineStyle.h"
 #import "CPTPathExtensions.h"
+#import "CPTPlotArea.h"
+#import "CPTPlotAreaFrame.h"
 #import "CPTTextStyle.h"
 #import "CPTUtilities.h"
 #import <tgmath.h>
@@ -35,6 +37,8 @@ CPTLegendNotification const CPTLegendNeedsReloadEntriesForPlotNotification = @"C
 @property (nonatomic, readwrite, cpt_weak_property, nullable) CPTLegendEntry *pointingDeviceDownEntry;
 
 -(void)recalculateLayout;
+-(nullable CPTPlotArea *)maskingPlotArea;
+-(void)updatePlotAreaMask;
 -(void)removeLegendEntriesForPlot:(nonnull CPTPlot *)plot;
 
 -(void)legendEntryForInteractionPoint:(CGPoint)interactionPoint row:(nonnull NSUInteger *)row col:(nonnull NSUInteger *)col;
@@ -207,6 +211,11 @@ CPTLegendNotification const CPTLegendNeedsReloadEntriesForPlotNotification = @"C
  **/
 @synthesize titleOffset;
 
+/** @property BOOL masksToPlotArea
+ *  @brief If @YES, the legend draws only where it overlaps the plot area of its graph. Default is @NO.
+ **/
+@synthesize masksToPlotArea;
+
 /** @property CPTLegendSwatchLayout swatchLayout
  *  @brief Where to draw the legend swatch relative to the title. Default is #CPTLegendSwatchLayoutLeft.
  **/
@@ -290,6 +299,7 @@ CPTLegendNotification const CPTLegendNeedsReloadEntriesForPlotNotification = @"C
  *  - @ref rowMargin = @num{5.0}
  *  - @ref titleOffset = @num{5.0}
  *  - @ref swatchLayout = #CPTLegendSwatchLayoutLeft
+ *  - @ref masksToPlotArea = @NO
  *  - @ref paddingLeft = @num{5.0}
  *  - @ref paddingTop = @num{5.0}
  *  - @ref paddingRight = @num{5.0}
@@ -329,6 +339,7 @@ CPTLegendNotification const CPTLegendNeedsReloadEntriesForPlotNotification = @"C
         rowMargin             = CPTFloat(5.0);
         titleOffset           = CPTFloat(5.0);
         swatchLayout          = CPTLegendSwatchLayoutLeft;
+        masksToPlotArea       = NO;
 
         pointingDeviceDownEntry = nil;
 
@@ -406,6 +417,7 @@ CPTLegendNotification const CPTLegendNeedsReloadEntriesForPlotNotification = @"C
         rowMargin             = theLayer->rowMargin;
         titleOffset           = theLayer->titleOffset;
         swatchLayout          = theLayer->swatchLayout;
+        masksToPlotArea       = theLayer->masksToPlotArea;
 
         pointingDeviceDownEntry = theLayer->pointingDeviceDownEntry;
     }
@@ -455,6 +467,7 @@ CPTLegendNotification const CPTLegendNeedsReloadEntriesForPlotNotification = @"C
     [coder encodeCGFloat:self.rowMargin forKey:@"CPTLegend.rowMargin"];
     [coder encodeCGFloat:self.titleOffset forKey:@"CPTLegend.titleOffset"];
     [coder encodeInteger:(NSInteger)self.swatchLayout forKey:@"CPTLegend.swatchLayout"];
+    [coder encodeBool:self.masksToPlotArea forKey:@"CPTLegend.masksToPlotArea"];
 
     // No need to archive these properties:
     // pointingDeviceDownEntry
@@ -515,6 +528,7 @@ CPTLegendNotification const CPTLegendNeedsReloadEntriesForPlotNotification = @"C
         rowMargin    = [coder decodeCGFloatForKey:@"CPTLegend.rowMargin"];
         titleOffset  = [coder decodeCGFloatForKey:@"CPTLegend.titleOffset"];
         swatchLayout = (CPTLegendSwatchLayout)[coder decodeIntegerForKey:@"CPTLegend.swatchLayout"];
+        masksToPlotArea = [coder decodeBoolForKey:@"CPTLegend.masksToPlotArea"];
 
         pointingDeviceDownEntry = nil;
     }
@@ -539,6 +553,21 @@ CPTLegendNotification const CPTLegendNeedsReloadEntriesForPlotNotification = @"C
 #pragma mark Drawing
 
 /// @cond
+
+-(void)recursivelyRenderInContext:(nonnull CGContextRef)context
+{
+    CPTPlotArea *plotArea = self.masksToPlotArea ? self.maskingPlotArea : nil;
+
+    if ( !plotArea ) {
+        [super recursivelyRenderInContext:context];
+        return;
+    }
+
+    CGContextSaveGState(context);
+    CGContextClipToRect(context, [self convertRect:plotArea.bounds fromLayer:plotArea]);
+    [super recursivelyRenderInContext:context];
+    CGContextRestoreGState(context);
+}
 
 -(void)renderAsVectorInContext:(nonnull CGContextRef)context
 {
@@ -801,6 +830,7 @@ CPTLegendNotification const CPTLegendNeedsReloadEntriesForPlotNotification = @"C
 {
     [self recalculateLayout];
     [super layoutSublayers];
+    [self updatePlotAreaMask];
 }
 
 -(void)recalculateLayout
@@ -1700,6 +1730,71 @@ CPTLegendNotification const CPTLegendNeedsReloadEntriesForPlotNotification = @"C
         [self recalculateLayout];
     }
     return columnWidthsThatFit;
+}
+
+/// @endcond
+
+#pragma mark -
+#pragma mark Plot Area Masking
+
+/// @cond
+
+/// The plot area of the graph the legend is drawn in, or @nil outside a graph.
+-(nullable CPTPlotArea *)maskingPlotArea
+{
+    for ( CALayer *layer = self.superlayer; layer; layer = layer.superlayer ) {
+        if ( [layer isKindOfClass:[CPTGraph class]] ) {
+            return ((CPTGraph *)layer).plotAreaFrame.plotArea;
+        }
+    }
+    return nil;
+}
+
+/// Core Animation shows the legend through a mask shaped like the plot area; a border mask takes precedence.
+-(void)updatePlotAreaMask
+{
+    if ( self.masksToBorder ) {
+        return;
+    }
+
+    CPTPlotArea *plotArea = self.masksToPlotArea ? self.maskingPlotArea : nil;
+
+    if ( !plotArea ) {
+        self.mask = nil;
+        return;
+    }
+
+    CAShapeLayer *plotAreaMask = (CAShapeLayer *)self.mask;
+
+    if ( ![plotAreaMask isKindOfClass:[CAShapeLayer class]] ) {
+        plotAreaMask         = [CAShapeLayer layer];
+        plotAreaMask.actions = @{ @"path": [NSNull null], @"bounds": [NSNull null], @"position": [NSNull null] };
+        self.mask            = plotAreaMask;
+    }
+
+    CGRect bounds   = self.bounds;
+    CGRect plotRect = [self convertRect:plotArea.bounds fromLayer:plotArea];
+    CGPathRef path  = CGPathCreateWithRect(CGRectOffset(plotRect, -bounds.origin.x, -bounds.origin.y), NULL);
+
+    plotAreaMask.frame = bounds;
+    plotAreaMask.path  = path;
+    CGPathRelease(path);
+}
+
+-(void)setMasksToPlotArea:(BOOL)newMasksToPlotArea
+{
+    if ( newMasksToPlotArea != masksToPlotArea ) {
+        masksToPlotArea = newMasksToPlotArea;
+        [self updatePlotAreaMask];
+    }
+}
+
+-(void)setPosition:(CGPoint)newPosition
+{
+    super.position = newPosition;
+    if ( self.masksToPlotArea ) {
+        [self setNeedsLayout];
+    }
 }
 
 /// @endcond

@@ -126,8 +126,11 @@
 {
     NSMutableArray<NSString *> *strings = [NSMutableArray array];
 
-    for ( double value = first; value <= last + step / 2.0; value += step ) {
-        [strings addObject:[NSString stringWithFormat:@"%g", value]];
+    double steps    = round((last - first) / step);
+    NSInteger count = (NSInteger)steps;
+
+    for ( NSInteger index = 0; index <= count; index++ ) {
+        [strings addObject:[NSString stringWithFormat:@"%g", first + step * (double)index]];
     }
     return strings;
 }
